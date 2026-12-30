@@ -1690,7 +1690,9 @@ class ShadeSetup {
         const hasTilt = this.myHasTilt(), saveLbl = tr(hasTilt ? 'SETUP_SAVE_POSS' : 'SETUP_SAVE_POS');
         const slider = (val, fn, tilt) => `<div class="slider-wrapper${tilt ? ' tilt-slider' : ''}"><div class="slider-progress" style="width:${val}%;--pct:${val}"><div class="slider-thumb-line"></div></div><input type="range" class="md3-range-input" min="0" max="100" step="1" value="${val}" oninput="syncSliderProgress(this); shadeSetup.${fn}(this.value)"></div>`;
         const learned = `<div class="setup-okline"><svg><use href="#svg-check"></use></svg><span>${hasTilt ? this.t('SETUP_MY_SAVED_TILT', { pos: s.myPos, tilt: s.myTilt }) : this.t('SETUP_MY_SAVED', { pos: s.myPos })}</span><button type="button" class="setup-link" onclick="shadeSetup.myGo(null)">${tr('CAL_BTN_REDO')}</button></div>`;
-        const ends = `<div class="setup-mrow setup-ends"><span>${W.open}</span><span>${W.closed}</span></div>`;
+        // The favorite is on the scale of the device: with an inverted position, 0 % is closed.
+        const [end0, end100] = s.shade.flipPosition ? [W.closed, W.open] : [W.open, W.closed];
+        const ends = `<div class="setup-mrow setup-ends"><span>${end0}</span><span>${end100}</span></div>`;
         const tiltRow = hasTilt ? `<div class="setup-mypos"><div class="setup-mrow"><span>${tr('SETUP_FAV_TILT')}</span><b id="setupMyTiltT">${s.myTilt} %</b></div>
             ${slider(s.myTilt, 'myTiltInput', true)}${ends}</div>` : '';
         let my = '';
@@ -1786,14 +1788,16 @@ class ShadeSetup {
         this.render();
     }
     // Starting from the open end stop: the fraction of USEFUL travel covered until the stop gives
-    // myPos (the down dead zone is at the end of travel, it plays no part here).
+    // myPos (the down dead zone is at the end of travel, it plays no part here). The chrono measures
+    // the closing, /setMyPosition expects the scale of the device.
     myStop() {
         const s = this.s, raw = Date.now() - s.t0, el = Math.max(0, raw - SETUP_REACT_MS);
         const useful = s.shade.downTime - (s.shade.slackDown || 0);
         this.stopTimer();
         s.myRaw = raw;
         s.myEl = el;
-        s.myPos = Math.round(Math.min(el / useful, 1) * 100);
+        const closed = Math.round(Math.min(el / useful, 1) * 100);
+        s.myPos = s.shade.flipPosition ? 100 - closed : closed;
         s.myWarn = raw < SETUP_MIN_MS ? tr('SETUP_MY_WARN_NOMOVE') : el >= useful ? tr('SETUP_MY_WARN_END') : '';
         s.myStep = 'res';
         this.render();
